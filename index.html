@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Engineering CGPA Calculator</title>
+<title>TrackGP</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -137,13 +137,27 @@
   .toast.show { opacity: 1; }
   @media (prefers-reduced-motion: reduce) { .toast { transition: none; } }
 
-  /* Auth */
-  .auth-wrap { padding: 40px 16px; }
+  /* Accounts */
+  [hidden] { display: none !important; }
+  .auth-wrap { padding: 32px 16px; }
   .auth-card { background: var(--card); border: 1px solid var(--line); padding: 20px; max-width: 420px; margin: 0 auto; }
-  .auth-card form .search { margin-bottom: 0; }
+  .auth-title { margin: 0 0 16px; font-family: var(--mono); font-size: 30px; font-weight: 700; letter-spacing: .05em; color: var(--ink); }
+  .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .auth-tab { font: inherit; font-family: var(--mono); font-size: 14px; padding: 11px 10px; border-radius: 3px; border: 1px solid var(--line); background: #fafbfa; color: var(--text); cursor: pointer; }
+  .auth-tab[aria-selected="true"] { background: var(--pcb); border-color: var(--pcb); color: #fff; }
+  .auth-card label.field { display: block; font-family: var(--mono); font-size: 12px; color: var(--muted); margin: 16px 0 8px; }
   .auth-submit { width: 100%; font: inherit; font-size: 15px; font-weight: 600; color: #fff; background: var(--pcb); border: none; padding: 13px; border-radius: 4px; margin-top: 16px; cursor: pointer; }
   .auth-submit:hover { background: var(--pcb-dark); }
-  .auth-error { margin-top: 12px; font-size: 14px; color: var(--danger); }
+  .auth-submit:disabled { opacity: .6; cursor: default; }
+  .auth-ghost { width: 100%; font: inherit; font-size: 15px; color: var(--pcb); background: none; border: 1px solid var(--pcb); padding: 12px; border-radius: 4px; margin-top: 10px; cursor: pointer; }
+  .auth-msg { margin-top: 12px; font-size: 14px; color: var(--danger); }
+  .auth-msg.good { color: var(--pcb); }
+  .account-bar { background: var(--pcb-dark); color: #cfe6da; font-size: 13px; }
+  .account-inner { display: flex; align-items: center; gap: 12px; padding: 9px 16px; }
+  #accountName { font-family: var(--mono); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  #syncStatus { margin-left: auto; font-size: 12px; white-space: nowrap; opacity: .85; }
+  #syncStatus.bad { color: #ffd3c4; opacity: 1; }
+  .link-btn { flex: none; font: inherit; font-size: 13px; color: #cfe6da; background: none; border: 1px solid rgba(207,230,218,.45); border-radius: 3px; padding: 5px 10px; cursor: pointer; }
 </style>
 <!-- Vercel Web Analytics (plain-HTML setup: no npm package needed). Only reports on a Vercel deployment. -->
 <script>
@@ -156,50 +170,69 @@
 <header>
   <div class="wrap sheet">
     <span class="tick-bl"></span><span class="tick-br"></span>
-    <h1>Engineering CGPA Calculator</h1>
+    <h1>TrackGP</h1>
     <p id="deptLine">Select your department to begin</p>
     <div class="title-block">
       <span>DOC <b>CGPA-CALC</b></span>
       <span>DEPT <b id="tbDept">—</b></span>
       <span>REV <b>2.0</b></span>
     </div>
-    <div class="actions">
+    <div class="actions" id="headerActions">
       <button id="btnExport" type="button">Export results</button>
       <button id="btnReset" type="button" class="danger">Reset results</button>
     </div>
   </div>
 </header>
 
-<div id="authScreen" class="wrap auth-wrap" hidden>
-  <div class="auth-card">
-    <div class="sem-picker" role="tablist" style="margin-top:0">
-      <button class="sem-tab" type="button" id="tabLogin" aria-selected="true">Log in</button>
-      <button class="sem-tab" type="button" id="tabSignup" aria-selected="false">Sign up</button>
-    </div>
-
-    <form id="loginForm">
-      <label class="field" style="margin-top:16px">Email</label>
-      <input class="search" type="email" id="loginEmail" required autocomplete="email">
-      <label class="field" style="margin-top:12px">Password</label>
-      <input class="search" type="password" id="loginPassword" required autocomplete="current-password">
-      <button type="submit" class="auth-submit">Log in</button>
-    </form>
-
-    <form id="signupForm" hidden>
-      <label class="field" style="margin-top:16px">Username</label>
-      <input class="search" type="text" id="signupName" required autocomplete="name">
-      <label class="field" style="margin-top:12px">Email</label>
-      <input class="search" type="email" id="signupEmail" required autocomplete="email">
-      <label class="field" style="margin-top:12px">Password</label>
-      <input class="search" type="password" id="signupPassword" required minlength="6" autocomplete="new-password">
-      <button type="submit" class="auth-submit">Create account</button>
-    </form>
-
-    <div id="authError" class="auth-error" hidden></div>
+<div id="accountBar" class="account-bar" hidden>
+  <div class="wrap account-inner">
+    <span id="accountName"></span>
+    <span id="syncStatus" role="status" aria-live="polite"></span>
+    <button id="btnLogout" type="button" class="link-btn">Log out</button>
   </div>
 </div>
 
-<div id="appScreen">
+<div id="loadingScreen" class="wrap auth-wrap">
+  <div class="auth-card">
+    <p id="loadingText" style="margin:0">Loading…</p>
+    <div id="loadActions" hidden>
+      <button type="button" id="btnRetry" class="auth-submit">Try again</button>
+      <button type="button" id="btnLoadLogout" class="auth-ghost">Log out</button>
+    </div>
+  </div>
+</div>
+
+<div id="authScreen" class="wrap auth-wrap" hidden>
+  <div class="auth-card">
+    <h2 id="authTitle" class="auth-title">LOGIN</h2>
+    <div class="auth-tabs" role="tablist">
+      <button class="auth-tab" type="button" id="tabLogin" aria-selected="true">Log in</button>
+      <button class="auth-tab" type="button" id="tabSignup" aria-selected="false">Sign up</button>
+    </div>
+
+    <form id="loginForm">
+      <label class="field" for="loginEmail">Email</label>
+      <input class="search" type="email" id="loginEmail" required autocomplete="email">
+      <label class="field" for="loginPassword">Password</label>
+      <input class="search" type="password" id="loginPassword" required autocomplete="current-password">
+      <button type="submit" id="loginBtn" class="auth-submit">Log in</button>
+    </form>
+
+    <form id="signupForm" hidden>
+      <label class="field" for="signupName">Username</label>
+      <input class="search" type="text" id="signupName" required maxlength="40" autocomplete="nickname">
+      <label class="field" for="signupEmail">Email</label>
+      <input class="search" type="email" id="signupEmail" required autocomplete="email">
+      <label class="field" for="signupPassword">Password (at least 6 characters)</label>
+      <input class="search" type="password" id="signupPassword" required minlength="6" autocomplete="new-password">
+      <button type="submit" id="signupBtn" class="auth-submit">Create account</button>
+    </form>
+
+    <div id="authMsg" class="auth-msg" hidden></div>
+  </div>
+</div>
+
+<div id="appScreen" hidden>
 <section class="summary" aria-live="polite">
   <div class="wrap">
     <div class="cg-bar"></div>
@@ -269,6 +302,14 @@
   var MAX_TIMES = 5;                           // most carry-overs the dropdown offers
   var STORE_KEY = "engineering-cgpa-v1";
   var OLD_ECE_KEY = "ece-cgpa-v1"; // saved by the earlier ECE-only version of this app
+
+  // ---- Accounts (Supabase) ----
+  // Paste your Supabase project URL and public key below. Until both are filled in, the app
+  // runs without accounts and keeps results in this browser only. The public key is meant to
+  // be visible in the page: row-level security in the database keeps each person's data private.
+  var SUPABASE_URL = "https://raadlocvxdtropozcvqe.supabase.co";
+  var SUPABASE_KEY = "sb_publishable_pWY7rABvFjWkAah_MuBGTw_7Fc8uTbU";
+  var CLOUD = /^https:\/\//.test(SUPABASE_URL) && SUPABASE_KEY.indexOf("YOUR_") !== 0;
 
   // Each department: blocks of { level, sem, courses: [[code, title, units], ...] }
   var ECE_CURRICULUM = [
@@ -548,7 +589,44 @@
   var state = sanitize(null);
   var ui = { year: 100, sem: 1, query: "", onlyGraded: false, full: false };
 
-  function save() { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {} }
+  var cloud = { client: null, user: null, ready: false, dirty: false, saving: null, timer: null,
+                epoch: 0, failing: false, lastRefresh: 0, retry: null };
+
+  // Without accounts, results live in this browser. With accounts they are saved to the
+  // signed-in person's row in the database and are never written to this device.
+  function save() {
+    if (!CLOUD) { try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {} return; }
+    if (!cloud.user || !cloud.ready) return;
+    cloud.dirty = true;
+    setSync("Saving…");
+    clearTimeout(cloud.timer);
+    cloud.timer = setTimeout(flushSave, 600);
+  }
+
+  function hasResults(st) {
+    return DEPARTMENTS.some(function (d) {
+      return Object.keys(st.grades[d.id]).length > 0 || Object.keys(st.carried[d.id]).length > 0;
+    });
+  }
+
+  // Results saved on this device before accounts existed (or null)
+  function readLocalState() {
+    try {
+      var raw = localStorage.getItem(STORE_KEY);
+      if (raw) { var a = sanitize(JSON.parse(raw)); if (hasResults(a)) return a; }
+      var old = localStorage.getItem(OLD_ECE_KEY);
+      if (old) {
+        var o = JSON.parse(old);
+        var m = sanitize({ dept: "ece", grades: { ece: o && o.grades }, carried: { ece: o && o.carried } });
+        if (hasResults(m)) return m;
+      }
+    } catch (e) {}
+    return null;
+  }
+  function clearLocalResults() {
+    try { localStorage.removeItem(STORE_KEY); localStorage.removeItem(OLD_ECE_KEY); } catch (e) {}
+  }
+
   function load() {
     try {
       var raw = localStorage.getItem(STORE_KEY);
@@ -616,7 +694,8 @@
   // ---------- Rendering ----------
   function renderHeader() {
     var d = curDept();
-    el("deptLine").textContent = d ? "Department of " + d.name : "Select your department to begin";
+    el("deptLine").textContent = d ? "Department of " + d.name
+      : (CLOUD && !cloud.user ? "" : "Select your department to begin");
     el("tbDept").textContent = d ? d.short : "—";
   }
 
@@ -829,13 +908,13 @@
     var d = curDept();
     if (!d) { toast("Choose a department first"); return; }
     var data = JSON.stringify({
-      app: "engineering-cgpa", version: 2, department: d.id,
+      app: "trackgp", version: 2, department: d.id,
       grades: state.grades[d.id] || {}, carried: state.carried[d.id] || {}
     }, null, 2);
     var blob = new Blob([data], { type: "application/json" });
     var a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "engineering-cgpa-" + d.id + "-results.json";
+    a.download = "trackgp-" + d.id + "-results.json";
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
     toast("Results exported");
@@ -852,101 +931,300 @@
     }
   });
 
-  populateSelectors();
-  load();
-  renderAll();
-})();
-</script>
-
-<!--
-  Login is temporarily paused until Firebase is configured with real keys
-  (see the YOUR_API_KEY placeholder below). Unwrap this script tag once you've
-  sent those keys and I've filled them in — the calculator works openly for now.
-
-<script type="module">
-  import {
-    initializeApp
-  } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
-  import {
-    getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
-    updateProfile, onAuthStateChanged
-  } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-
-  // ---- 1) Paste your Firebase project's config here (Firebase Console > Project settings > Your apps) ----
-  var firebaseConfig = {
-    apiKey: "YOUR_API_KEY",
-    authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
-    projectId: "YOUR_PROJECT_ID",
-    appId: "YOUR_APP_ID"
-  };
-  // -----------------------------------------------------------------------------------------------------
-
-  var app = initializeApp(firebaseConfig);
-  var auth = getAuth(app);
-
-  function el(id) { return document.getElementById(id); }
-  function showAuthError(msg) { el("authError").textContent = msg; el("authError").hidden = false; }
-  function clearAuthError() { el("authError").hidden = true; }
-
-  function friendlyError(err) {
-    var m = {
-      "auth/email-already-in-use": "That email is already registered — try logging in instead.",
-      "auth/invalid-email": "That email address doesn't look right.",
-      "auth/weak-password": "Password should be at least 6 characters.",
-      "auth/wrong-password": "Incorrect password.",
-      "auth/invalid-credential": "Incorrect email or password.",
-      "auth/user-not-found": "No account found with that email."
-    };
-    return m[err.code] || (err.message || "Something went wrong — try again.");
-  }
-
-  // Screen switching
-  function showScreen(name) {
+  // ---------- Accounts ----------
+  function showScreen(name) {   // "loading" | "login" | "app"
+    el("loadingScreen").hidden = name !== "loading";
     el("authScreen").hidden = name !== "login";
     el("appScreen").hidden = name !== "app";
+    el("headerActions").hidden = name !== "app";
+    el("accountBar").hidden = name !== "app" || !CLOUD;
   }
 
+  function setSync(text, bad) {
+    var s = el("syncStatus");
+    s.textContent = text || "";
+    s.className = bad ? "bad" : "";
+  }
+
+  function setLoading(text, failed) {
+    el("loadingText").textContent = text;
+    el("loadActions").hidden = !failed;
+    el("btnLoadLogout").hidden = !cloud.user;
+  }
+
+  function authMessage(text, good) {
+    var m = el("authMsg");
+    m.textContent = text || "";
+    m.hidden = !text;
+    m.className = "auth-msg" + (good ? " good" : "");
+  }
+
+  function friendly(err) {
+    var code = (err && err.code) || "", msg = (err && err.message) || "";
+    if (code === "invalid_credentials" || /invalid login credentials/i.test(msg)) return "Incorrect email or password.";
+    if (code === "email_not_confirmed" || /email not confirmed/i.test(msg)) return "Please confirm your email first (check your inbox), then log in.";
+    if (code === "user_already_exists" || /already registered/i.test(msg)) return "That email is already registered. Try logging in instead.";
+    if (code === "weak_password" || /password should be/i.test(msg)) return "That password is too weak. Use at least 6 characters.";
+    if (code === "over_email_send_rate_limit" || /rate limit/i.test(msg)) return "Too many attempts right now. Please wait a while and try again.";
+    if (code === "email_address_not_authorized") return "Sign-up emails can't be sent to this address yet. The site owner needs to finish email setup.";
+    if (code === "email_address_invalid" || /email address.*invalid|invalid.*email/i.test(msg)) return "That email address doesn't look right.";
+    if (code === "signup_disabled") return "Sign-ups are turned off right now.";
+    if (/failed to fetch|network|load failed/i.test(msg)) return "Couldn't reach the server. Check your connection and try again.";
+    return msg || "Something went wrong. Please try again.";
+  }
+
+  function isMissingTable(err) {
+    return !!err && (err.code === "PGRST205" || err.code === "42P01" || /schema cache|does not exist/i.test(err.message || ""));
+  }
+  function loadProblem(err) {
+    return isMissingTable(err) ? "The results table isn't set up yet. The site owner needs to run the setup SQL." : friendly(err);
+  }
+  function saveProblem(err) {
+    if (isMissingTable(err)) return "Saving isn't set up yet. The site owner needs to run the setup SQL.";
+    if (err && (err.code === "42501" || /row-level security|jwt/i.test(err.message || ""))) return "Couldn't save. Try logging out and back in.";
+    return "Couldn't save your results. Check your connection.";
+  }
+
+  function loadClient() {
+    return import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm").then(function (m) {
+      return m.createClient(SUPABASE_URL, SUPABASE_KEY);
+    });
+  }
+
+  // Make sure a logged-out device really is logged out
+  function forgetSession() {
+    try {
+      Object.keys(localStorage).forEach(function (k) {
+        if (/^sb-.*-auth-token/.test(k)) localStorage.removeItem(k);
+      });
+    } catch (e) {}
+  }
+
+  function startCloud() {
+    showScreen("loading");
+    cloud.user = null;
+    cloud.retry = startCloud;
+    setLoading("Loading…");
+    loadClient().then(function (client) {
+      cloud.client = client;
+      client.auth.onAuthStateChange(function (event, session) {
+        // Supabase advises against calling it from inside this callback, so defer
+        setTimeout(function () { onSession(event, session); }, 0);
+      });
+      return client.auth.getSession();
+    }).then(function (res) {
+      onSession("INITIAL_SESSION", res && res.data ? res.data.session : null);
+    }).catch(function () {
+      cloud.retry = startCloud;
+      setLoading("Couldn't reach the login service. Check your connection and try again.", true);
+    });
+  }
+
+  function onSession(event, session) {
+    if (event === "TOKEN_REFRESHED" || event === "USER_UPDATED" || event === "PASSWORD_RECOVERY") {
+      if (session && session.user && cloud.user) cloud.user = session.user;
+      return;
+    }
+    if (!session || !session.user) { leaveApp(); return; }
+    if (cloud.user && cloud.user.id === session.user.id) return;   // already in
+    enterApp(session.user);
+  }
+
+  function enterApp(user) {
+    cloud.epoch++;
+    clearTimeout(cloud.timer);
+    cloud.user = user; cloud.ready = false; cloud.dirty = false; cloud.saving = null; cloud.failing = false;
+    state = sanitize(null);
+    el("accountName").textContent = (user.user_metadata && user.user_metadata.username) || user.email || "Account";
+    showScreen("loading");
+    loadRemote();
+  }
+
+  function loadRemote() {
+    var epoch = cloud.epoch, user = cloud.user;
+    if (!user) { startCloud(); return; }
+    setLoading("Loading your results…");
+    Promise.resolve(cloud.client.from("results").select("data").eq("user_id", user.id).maybeSingle())
+      .then(function (res) { return res; }, function (err) { return { error: err || { message: "Failed to fetch" } }; })
+      .then(function (res) {
+        if (epoch !== cloud.epoch) return;            // logged out or switched account meanwhile
+        if (res.error) {
+          cloud.retry = loadRemote;
+          setLoading("Couldn't load your results. " + loadProblem(res.error), true);
+          return;
+        }
+        cloud.ready = true;
+        if (res.data && res.data.data) {
+          state = sanitize(res.data.data);
+        } else {
+          // A brand-new account. Offer results saved on this device from before accounts.
+          var legacy = readLocalState();
+          if (legacy && confirm("This device has results saved from before accounts. Import them into this account?\n\nOnly choose OK if they are yours.")) {
+            state = legacy;
+            cloud.dirty = true;
+            flushSave().then(function (ok) { if (ok && epoch === cloud.epoch) clearLocalResults(); });
+          }
+        }
+        ui.query = ""; el("search").value = "";
+        showScreen("app");
+        renderAll();
+        if (!cloud.dirty && !cloud.saving) setSync("Saved");
+      });
+  }
+
+  function leaveApp() {
+    cloud.epoch++;
+    clearTimeout(cloud.timer);
+    cloud.user = null; cloud.ready = false; cloud.dirty = false; cloud.saving = null; cloud.failing = false;
+    state = sanitize(null);
+    ui.year = 100; ui.sem = 1; ui.query = ""; ui.onlyGraded = false; ui.full = false;
+    el("search").value = ""; el("onlyGraded").checked = false; el("fullPrecision").checked = false;
+    el("loginPassword").value = ""; el("signupPassword").value = "";
+    setSync("");
+    showScreen("login");
+    renderAll();
+  }
+
+  // Saves the current results. Resolves true when everything is saved.
+  function flushSave() {
+    clearTimeout(cloud.timer);
+    if (!cloud.user || !cloud.ready) return Promise.resolve(true);
+    if (cloud.saving) return cloud.saving;
+    if (!cloud.dirty) return Promise.resolve(true);
+    cloud.dirty = false;
+    var epoch = cloud.epoch, uid = cloud.user.id;
+    var snapshot = JSON.parse(JSON.stringify(state));
+    cloud.saving = Promise.resolve(cloud.client.from("results").upsert({ user_id: uid, data: snapshot, updated_at: new Date().toISOString() }))
+      .then(function (res) { return res && res.error ? res.error : null; },
+            function (err) { return err || { message: "Failed to fetch" }; })
+      .then(function (err) {
+        if (epoch !== cloud.epoch) return false;      // a different person's session now: touch nothing
+        cloud.saving = null;
+        if (err) {
+          cloud.dirty = true;
+          var first = !cloud.failing; cloud.failing = true;
+          setSync("Not saved. Will retry.", true);
+          if (first) toast(saveProblem(err));
+          clearTimeout(cloud.timer);
+          cloud.timer = setTimeout(flushSave, 10000);
+          return false;
+        }
+        cloud.failing = false;
+        if (cloud.dirty) return flushSave();          // edits arrived while saving
+        setSync("Saved");
+        return true;
+      });
+    return cloud.saving;
+  }
+
+  // Pick up changes made on another device when this tab comes back into view
+  function refreshFromCloud() {
+    if (!cloud.user || !cloud.ready || cloud.dirty || cloud.saving) return;
+    var now = Date.now();
+    if (now - cloud.lastRefresh < 15000) return;
+    cloud.lastRefresh = now;
+    var epoch = cloud.epoch;
+    Promise.resolve(cloud.client.from("results").select("data").eq("user_id", cloud.user.id).maybeSingle())
+      .then(function (res) {
+        if (epoch !== cloud.epoch || cloud.dirty || cloud.saving) return;
+        if (res && !res.error && res.data && res.data.data) {
+          var next = sanitize(res.data.data);
+          if (JSON.stringify(next) !== JSON.stringify(state)) { state = next; renderAll(); }
+        }
+      }, function () {});
+  }
+
+  function logout(force) {
+    var finish = function () {
+      var done = function (res) {
+        var failed = !!(res && res.error);
+        forgetSession();
+        leaveApp();
+        if (failed && typeof location !== "undefined") location.reload();   // drop the old in-memory session
+      };
+      Promise.resolve(cloud.client.auth.signOut()).then(done, function (err) { done({ error: err || true }); });
+    };
+    if (force || !cloud.user || (!cloud.dirty && !cloud.saving)) { finish(); return; }
+    setSync("Saving…");
+    Promise.race([flushSave(), new Promise(function (r) { setTimeout(function () { r(false); }, 4000); })]).then(function (ok) {
+      if (ok || confirm("Some recent changes couldn't be saved. Log out anyway?")) finish();
+    });
+  }
+
+  function busy(id, on) { el(id).disabled = on; }
+
   el("tabLogin").addEventListener("click", function () {
-    el("tabLogin").setAttribute("aria-selected", "true");
-    el("tabSignup").setAttribute("aria-selected", "false");
-    el("loginForm").hidden = false; el("signupForm").hidden = true;
-    clearAuthError();
+    el("authTitle").textContent = "LOGIN";
+    el("tabLogin").setAttribute("aria-selected", "true"); el("tabSignup").setAttribute("aria-selected", "false");
+    el("loginForm").hidden = false; el("signupForm").hidden = true; authMessage("");
   });
   el("tabSignup").addEventListener("click", function () {
-    el("tabSignup").setAttribute("aria-selected", "true");
-    el("tabLogin").setAttribute("aria-selected", "false");
-    el("signupForm").hidden = false; el("loginForm").hidden = true;
-    clearAuthError();
-  });
-
-  el("signupForm").addEventListener("submit", function (e) {
-    e.preventDefault();
-    clearAuthError();
-    var name = el("signupName").value.trim();
-    var email = el("signupEmail").value.trim();
-    var password = el("signupPassword").value;
-    createUserWithEmailAndPassword(auth, email, password)
-      .then(function (cred) { return updateProfile(cred.user, { displayName: name }); })
-      .catch(function (err) { showAuthError(friendlyError(err)); });
+    el("authTitle").textContent = "SIGN UP";
+    el("tabSignup").setAttribute("aria-selected", "true"); el("tabLogin").setAttribute("aria-selected", "false");
+    el("signupForm").hidden = false; el("loginForm").hidden = true; authMessage("");
   });
 
   el("loginForm").addEventListener("submit", function (e) {
     e.preventDefault();
-    clearAuthError();
-    var email = el("loginEmail").value.trim();
-    var password = el("loginPassword").value;
-    signInWithEmailAndPassword(auth, email, password)
-      .catch(function (err) { showAuthError(friendlyError(err)); });
+    authMessage("");
+    if (!cloud.client) { authMessage("Still loading. Try again in a moment."); return; }
+    busy("loginBtn", true);
+    Promise.resolve(cloud.client.auth.signInWithPassword({ email: el("loginEmail").value.trim(), password: el("loginPassword").value }))
+      .then(function (res) {
+        busy("loginBtn", false);
+        if (res && res.error) authMessage(friendly(res.error));
+        // on success the session event takes over
+      }, function (err) { busy("loginBtn", false); authMessage(friendly(err)); });
   });
 
-  onAuthStateChanged(auth, function (user) {
-    if (user) {
-      showScreen("app");
-    } else {
-      showScreen("login");
-    }
+  el("signupForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    authMessage("");
+    if (!cloud.client) { authMessage("Still loading. Try again in a moment."); return; }
+    var username = el("signupName").value.trim();
+    if (username.length < 2) { authMessage("Please enter a username (at least 2 characters)."); return; }
+    busy("signupBtn", true);
+    Promise.resolve(cloud.client.auth.signUp({
+      email: el("signupEmail").value.trim(),
+      password: el("signupPassword").value,
+      options: { data: { username: username } }
+    })).then(function (res) {
+      busy("signupBtn", false);
+      var data = (res && res.data) || {};
+      if (res && res.error) { authMessage(friendly(res.error)); return; }
+      if (data.user && data.user.identities && data.user.identities.length === 0) {
+        authMessage("That email is already registered. Try logging in instead."); return;
+      }
+      if (!data.session) {
+        el("tabLogin").click();
+        authMessage("Account created. Check your email to confirm it, then log in.", true);
+      }
+      // otherwise the session event takes over
+    }, function (err) { busy("signupBtn", false); authMessage(friendly(err)); });
   });
+
+  el("btnLogout").addEventListener("click", function () { logout(false); });
+  el("btnLoadLogout").addEventListener("click", function () { logout(true); });
+  el("btnRetry").addEventListener("click", function () { if (cloud.retry) cloud.retry(); });
+
+  document.addEventListener("visibilitychange", function () {
+    if (!CLOUD || !cloud.user) return;
+    if (document.visibilityState === "hidden") flushSave(); else refreshFromCloud();
+  });
+  window.addEventListener("focus", function () { if (CLOUD && cloud.user) refreshFromCloud(); });
+  window.addEventListener("pagehide", function () { if (CLOUD && cloud.user) flushSave(); });
+  window.addEventListener("online", function () { if (CLOUD && cloud.user) flushSave(); });
+
+  populateSelectors();
+  if (CLOUD) {
+    renderAll();
+    startCloud();
+  } else {
+    load();
+    renderAll();
+    showScreen("app");
+  }
+})();
 </script>
--->
 </body>
 </html>
