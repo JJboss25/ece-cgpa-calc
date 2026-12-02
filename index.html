@@ -67,7 +67,14 @@
   .cg-bar { width: 36px; height: 3px; background: var(--copper); margin-bottom: 6px; }
   .cg-value { font-size: 34px; font-weight: 700; color: var(--pcb); font-variant-numeric: tabular-nums; }
   .cg-value.empty { font-size: 15px; font-weight: 400; color: var(--muted); }
-  .cg-class { font-size: 13px; color: var(--pcb-dark); background: var(--pcb-soft); border-radius: 3px; padding: 3px 10px; }
+  .cg-class { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; border: 1px solid transparent; border-radius: 999px; padding: 4px 12px 4px 10px; }
+  .cg-class::before { content: ""; width: 9px; height: 9px; border-radius: 50%; background: var(--dot, currentColor); }
+  .cls-first { background: #bbf7d0; border-color: #4ade80; color: #14532d; --dot: #16a34a; }
+  .cls-upper { background: #bfdbfe; border-color: #60a5fa; color: #1e3a8a; --dot: #2563eb; }
+  .cls-lower { background: #fde68a; border-color: #fbbf24; color: #78350f; --dot: #d97706; }
+  .cls-third { background: #fed7aa; border-color: #fb923c; color: #7c2d12; --dot: #ea580c; }
+  .cls-pass { background: #e5e7eb; border-color: #9ca3af; color: #1f2937; --dot: #6b7280; }
+  .cls-below { background: #fecaca; border-color: #f87171; color: #7f1d1d; --dot: #dc2626; }
   .stats { display: flex; gap: 20px; flex-wrap: wrap; margin-top: 8px; font-size: 13px; color: var(--muted); }
   .stats b { color: var(--text); font-size: 16px; margin-left: 4px; font-variant-numeric: tabular-nums; }
 
@@ -531,10 +538,79 @@
     ]}
   ];
 
+  var CVE_CURRICULUM = [
+    { level: 100, sem: 1, courses: [
+      ["ENGR 101", "Introduction to Engineering", 2],
+      ["MTH 121", "Elementary Mathematics II", 3],
+      ["CHM 101", "Basic Principles of Chemistry I", 2],
+      ["CHM 171", "Basic Practical Chemistry", 2],
+      ["GSP 101", "Use of English I", 2],
+      ["GSP 111", "Use of Library & Study Skills", 2],
+      ["PHY 195", "Practical Physics II", 2],
+      ["MTH 111", "Elementary Mathematics I", 3],
+      ["PHY 121", "Fundamentals of Physics I", 3]
+    ]},
+    { level: 100, sem: 2, courses: [
+      ["ENGR 102", "Applied Mechanics", 3],
+      ["GSP 102", "Use of English II", 2],
+      ["CHM 112", "Basic Principles of Physical Chemistry", 2],
+      ["CHM 122", "Basic Principles of Organic Chemistry", 2],
+      ["PHY 116", "General Physics for Physical Sciences II", 2],
+      ["PHY 124", "Fundamentals of Physics III", 3],
+      ["MTH 122", "Elementary Mathematics III", 3]
+    ]},
+    { level: 200, sem: 1, courses: [
+      ["GSP 201", "Basic Concepts and Theories of Peace and Conflict", 2],
+      ["GSP 207", "Logic, Philosophy and Human Existence", 2],
+      ["ENGR 201", "Material Science", 2],
+      ["ENGR 202", "Material Science Laboratory", 1],
+      ["MTH 207", "Advanced Mathematics VII", 2],
+      ["CVE 211", "Strength of Material I", 2],
+      ["MEE 261", "Thermodynamics I", 2],
+      ["MEE 211", "Engineering Drawing I", 2],
+      ["EEE 211", "Basic Electrical Engineering", 3],
+      ["CVE 212", "Strength of Material Laboratory I", 1]
+    ]},
+    { level: 200, sem: 2, courses: [
+      ["CVE 221", "Fluid Mechanics I", 2],
+      ["CVE 222", "Fluid Mechanics Laboratory", 1],
+      ["MEE 212", "Workshop Technology I", 2],
+      ["GSP 208", "Nigerian Peoples and Cultures", 2],
+      ["MTH 206", "Advanced Mathematics VI", 2],
+      ["GSP 202", "Peace and Conflict Resolution II", 2],
+      ["MTH 208", "Advance Mathematics VIII", 2],
+      ["EEE 251", "Basic Electrical Engineering Laboratory", 1],
+      ["ECE 272", "Engineering Computer Programming", 3],
+      ["ECE 282", "Engineering Computer Programming Laboratory", 1]
+    ]},
+    { level: 300, sem: 1, courses: [
+      ["CED 341", "Introduction to Entrepreneurship", 2],
+      ["CVE 321", "Fluid Mechanics II", 2],
+      ["CVE 311", "Strength of Materials II", 3],
+      ["CVE 322", "Water Resources & Environmental Engineering Laboratory", 1],
+      ["CVE 351", "Engineering Surveys I", 3],
+      ["CVE 331", "Civil Engineering Materials", 3],
+      ["CVE 332", "Materials Testing", 2],
+      ["CVE 341", "Engineering Geology", 2],
+      ["STA 205", "Statistics for Physical Sciences & Engr. I", 2]
+    ]},
+    { level: 300, sem: 2, courses: [
+      ["CED 342", "Business Development & Management", 2],
+      ["ENGR 301", "Engineering Analysis", 4],
+      ["CVE 342", "Soil Mechanics", 3],
+      ["CVE 335", "Civil Engineering Drawings", 2],
+      ["CVE 313", "Strength of Material Laboratory II", 2],
+      ["CVE 312", "Theory of Structures I", 3],
+      ["CVE 323", "Hydrology", 2],
+      ["CVE 352", "Engineering Surveys Practice I", 2]
+    ]}
+  ];
+
   var DEPARTMENTS = [
     { id: "ece", name: "Electronic Engineering", short: "ECE", curriculum: ECE_CURRICULUM },
     { id: "mee", name: "Mechanical Engineering", short: "MEE", curriculum: MEE_CURRICULUM },
-    { id: "bme", name: "Biomedical Engineering", short: "BME", curriculum: BME_CURRICULUM }
+    { id: "bme", name: "Biomedical Engineering", short: "BME", curriculum: BME_CURRICULUM },
+    { id: "cve", name: "Civil Engineering", short: "CVE", curriculum: CVE_CURRICULUM }
   ];
 
   // Flatten each department's curriculum into a simple course list
@@ -681,14 +757,15 @@
   function fmt(x) { return x.toFixed(ui.full ? 5 : 2); }
   function trimNum(x) { return (Math.round(x * 100) / 100).toString(); }
 
-  function degreeClass(x) {
-    if (x >= 4.5) return "First Class";
-    if (x >= 3.5) return "Second Class Upper";
-    if (x >= 2.4) return "Second Class Lower";
-    if (x >= 1.5) return "Third Class";
-    if (x >= 1.0) return "Pass";
-    return "Below pass";
+  function degreeInfo(x) {
+    if (x >= 4.5) return { key: "first", name: "First Class" };
+    if (x >= 3.5) return { key: "upper", name: "Second Class Upper" };
+    if (x >= 2.4) return { key: "lower", name: "Second Class Lower" };
+    if (x >= 1.5) return { key: "third", name: "Third Class" };
+    if (x >= 1.0) return { key: "pass", name: "Pass" };
+    return { key: "below", name: "Below pass" };
   }
+  function degreeClass(x) { return degreeInfo(x).name; }
 
   function el(id) { return document.getElementById(id); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (m) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[m]; }); }
@@ -708,7 +785,8 @@
       v.textContent = "no results entered yet"; v.className = "cg-value empty"; cls.hidden = true;
     } else {
       v.textContent = fmt(t.gpa); v.className = "cg-value";
-      cls.textContent = degreeClass(t.gpa); cls.hidden = false;
+      var info = degreeInfo(t.gpa);
+      cls.textContent = info.name; cls.className = "cg-class cls-" + info.key; cls.hidden = false;
     }
     el("sCourses").textContent = t.n;
     el("sUnits").textContent = t.units;
