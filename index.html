@@ -155,10 +155,15 @@
   .auth-tab { font: inherit; font-family: var(--mono); font-size: 14px; padding: 11px 10px; border-radius: 3px; border: 1px solid var(--line); background: #fafbfa; color: var(--text); cursor: pointer; }
   .auth-tab[aria-selected="true"] { background: var(--pcb); border-color: var(--pcb); color: #fff; }
   .auth-card label.field { display: block; font-family: var(--mono); font-size: 12px; color: var(--muted); margin: 16px 0 8px; }
+  .pw-wrap { position: relative; }
+  .pw-wrap .search { padding-right: 82px; }
+  .pw-toggle { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); font: inherit; font-family: var(--mono); font-size: 12px; font-weight: 600; color: var(--pcb); background: #fff; border: 1px solid var(--pcb); border-radius: 3px; padding: 8px 11px; cursor: pointer; }
   .auth-submit { width: 100%; font: inherit; font-size: 15px; font-weight: 600; color: #fff; background: var(--pcb); border: none; padding: 13px; border-radius: 4px; margin-top: 16px; cursor: pointer; }
   .auth-submit:hover { background: var(--pcb-dark); }
   .auth-submit:disabled { opacity: .6; cursor: default; }
   .auth-ghost { width: 100%; font: inherit; font-size: 15px; color: var(--pcb); background: none; border: 1px solid var(--pcb); padding: 12px; border-radius: 4px; margin-top: 10px; cursor: pointer; }
+  .text-link { display: inline-block; margin-top: 14px; padding: 4px 0; font: inherit; font-size: 14px; color: var(--pcb); background: none; border: none; text-decoration: underline; cursor: pointer; }
+  .auth-note { margin: 12px 0 0; font-size: 14px; color: var(--muted); }
   .auth-msg { margin-top: 12px; font-size: 14px; color: var(--danger); }
   .auth-msg.good { color: var(--pcb); }
   .account-bar { background: var(--pcb-dark); color: #cfe6da; font-size: 13px; }
@@ -187,7 +192,7 @@
       <span>REV <b>2.0</b></span>
     </div>
     <div class="actions" id="headerActions">
-      <button id="btnExport" type="button">Export results</button>
+      <button id="btnExport" type="button">Export PDF</button>
       <button id="btnReset" type="button" class="danger">Reset results</button>
     </div>
   </div>
@@ -223,8 +228,12 @@
       <label class="field" for="loginEmail">Email</label>
       <input class="search" type="email" id="loginEmail" required autocomplete="email">
       <label class="field" for="loginPassword">Password</label>
-      <input class="search" type="password" id="loginPassword" required autocomplete="current-password">
+      <div class="pw-wrap">
+        <input class="search" type="password" id="loginPassword" required autocomplete="current-password">
+        <button type="button" class="pw-toggle" id="togLogin" aria-pressed="false" aria-label="Show password">Show</button>
+      </div>
       <button type="submit" id="loginBtn" class="auth-submit">Log in</button>
+      <button type="button" id="btnForgot" class="text-link" hidden>Forgot password?</button>
     </form>
 
     <form id="signupForm" hidden>
@@ -233,8 +242,32 @@
       <label class="field" for="signupEmail">Email</label>
       <input class="search" type="email" id="signupEmail" required autocomplete="email">
       <label class="field" for="signupPassword">Password (at least 6 characters)</label>
-      <input class="search" type="password" id="signupPassword" required minlength="6" autocomplete="new-password">
+      <div class="pw-wrap">
+        <input class="search" type="password" id="signupPassword" required minlength="6" autocomplete="new-password">
+        <button type="button" class="pw-toggle" id="togSignup" aria-pressed="false" aria-label="Show password">Show</button>
+      </div>
       <button type="submit" id="signupBtn" class="auth-submit">Create account</button>
+    </form>
+
+    <form id="resetForm" hidden>
+      <div id="resetStep1">
+        <label class="field" for="resetEmail">Email</label>
+        <input class="search" type="email" id="resetEmail" autocomplete="email">
+        <button type="submit" id="resetSendBtn" class="auth-submit">Send code</button>
+      </div>
+      <div id="resetStep2" hidden>
+        <p class="auth-note" id="resetNote"></p>
+        <label class="field" for="resetCode">Code from your email</label>
+        <input class="search" type="text" id="resetCode" inputmode="numeric" autocomplete="one-time-code" maxlength="12">
+        <label class="field" for="resetPassword">New password (at least 6 characters)</label>
+        <div class="pw-wrap">
+          <input class="search" type="password" id="resetPassword" autocomplete="new-password">
+          <button type="button" class="pw-toggle" id="togReset" aria-pressed="false" aria-label="Show password">Show</button>
+        </div>
+        <button type="submit" id="resetDoneBtn" class="auth-submit">Reset password</button>
+        <button type="button" id="btnResend" class="auth-ghost">Resend code</button>
+      </div>
+      <button type="button" id="btnResetBack" class="auth-ghost">Back to log in</button>
     </form>
 
     <div id="authMsg" class="auth-msg" hidden></div>
@@ -319,6 +352,9 @@
   var SUPABASE_URL = "https://raadlocvxdtorpozcvqe.supabase.co";
   var SUPABASE_KEY = "sb_publishable_pWY7rABvFjWkAah_MuBGTw_7Fc8uTbU";
   var CLOUD = /^https:\/\//.test(SUPABASE_URL) && SUPABASE_KEY.indexOf("YOUR_") !== 0;
+  // "Forgot password?" sends a code by email. Keep this false until custom email sending and the
+  // "Reset password" email template ({{ .Token }}) are set up in Supabase, then change it to true.
+  var RESET_BY_EMAIL = false;
 
   // Each department: blocks of { level, sem, courses: [[code, title, units], ...] }
   var ECE_CURRICULUM = [
@@ -984,20 +1020,206 @@
     ui.full = e.target.checked; renderSummary(); renderContent();
   });
 
-  el("btnExport").addEventListener("click", function () {
-    var d = curDept();
-    if (!d) { toast("Choose a department first"); return; }
-    var data = JSON.stringify({
-      app: "trackgp", version: 2, department: d.id,
-      grades: state.grades[d.id] || {}, carried: state.carried[d.id] || {}
-    }, null, 2);
-    var blob = new Blob([data], { type: "application/json" });
+  // ---------- PDF export (built by hand, so it needs no library and works offline) ----------
+  var HELV = [278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
+  var HELVB = [278,333,474,556,556,889,722,238,333,333,389,584,278,333,278,278,556,556,556,556,556,556,556,556,556,556,333,333,584,584,584,611,975,722,722,722,722,667,611,778,722,278,556,722,611,833,722,778,667,778,722,667,611,722,667,944,667,667,611,333,278,333,584,556,333,556,611,556,611,556,333,611,611,278,278,556,278,889,611,611,611,611,389,556,333,611,556,778,556,556,500,389,280,389,584];
+  var PDF_WIN = { "\u00d7": 215, "\u00f7": 247, "\u2013": 150, "\u2014": 151, "\u2018": 145, "\u2019": 146, "\u201c": 147, "\u201d": 148, "\u00b7": 183 };
+  var PDF_EXTRA_W = { 215: 584, 247: 584, 8211: 556, 8212: 1000, 8216: 222, 8217: 222, 8220: 333, 8221: 333, 183: 278 };
+
+  function pdfWidth(t, bold, size) {
+    var tab = bold ? HELVB : HELV, w = 0;
+    for (var i = 0; i < t.length; i++) {
+      var c = t.charCodeAt(i);
+      w += (c >= 32 && c <= 126) ? tab[c - 32] : (PDF_EXTRA_W[c] || 556);
+    }
+    return w * size / 1000;
+  }
+
+  // Text as PDF string bytes (WinAnsi), with ( ) \ escaped
+  function pdfStr(t) {
+    var o = "";
+    for (var i = 0; i < t.length; i++) {
+      var c = t.charCodeAt(i);
+      var b = c >= 32 && c <= 126 ? c : (c < 32 || c === 160 ? 32 : (PDF_WIN[t.charAt(i)] || 63));
+      if (b === 40 || b === 41 || b === 92) o += "\\";
+      o += String.fromCharCode(b);
+    }
+    return o;
+  }
+
+  function pdfWrap(t, bold, size, maxW) {
+    var words = String(t).split(/\s+/), lines = [], cur = "";
+    words.forEach(function (w) {
+      var tryLine = cur ? cur + " " + w : w;
+      if (!cur || pdfWidth(tryLine, bold, size) <= maxW) cur = tryLine;
+      else { lines.push(cur); cur = w; }
+    });
+    if (cur) lines.push(cur);
+    return lines.length ? lines : [""];
+  }
+
+  // pages: arrays of drawing commands -> the finished file as bytes
+  function pdfBuild(pages) {
+    var out = "%PDF-1.4\n%\u00e2\u00e3\u00cf\u00d3\n", offs = [];
+    function obj(body) { offs.push(out.length); out += offs.length + " 0 obj\n" + body + "\nendobj\n"; }
+    var n = pages.length, kids = [];
+    for (var i = 0; i < n; i++) kids.push((6 + 2 * i) + " 0 R");
+    obj("<< /Type /Catalog /Pages 2 0 R >>");
+    obj("<< /Type /Pages /Kids [" + kids.join(" ") + "] /Count " + n + " >>");
+    obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>");
+    obj("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>");
+    obj("<< /Title (TrackGP results) /Producer (TrackGP) >>");
+    for (var p = 0; p < n; p++) {
+      var stream = pages[p].join("\n");
+      obj("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.28 841.89] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents " + (7 + 2 * p) + " 0 R >>");
+      obj("<< /Length " + stream.length + " >>\nstream\n" + stream + "\nendstream");
+    }
+    var xref = out.length;
+    out += "xref\n0 " + (offs.length + 1) + "\n0000000000 65535 f \n";
+    offs.forEach(function (o) { out += ("0000000000" + o).slice(-10) + " 00000 n \n"; });
+    out += "trailer\n<< /Size " + (offs.length + 1) + " /Root 1 0 R /Info 5 0 R >>\nstartxref\n" + xref + "\n%%EOF\n";
+    var bytes = new Uint8Array(out.length);
+    for (var k = 0; k < out.length; k++) bytes[k] = out.charCodeAt(k) & 255;
+    return bytes;
+  }
+
+  var CLASS_PDF = {
+    first: { bg: [0.733, 0.969, 0.816], fg: [0.078, 0.325, 0.176] },
+    upper: { bg: [0.749, 0.859, 0.996], fg: [0.118, 0.227, 0.541] },
+    lower: { bg: [0.992, 0.902, 0.541], fg: [0.471, 0.208, 0.059] },
+    third: { bg: [0.996, 0.843, 0.667], fg: [0.486, 0.176, 0.071] },
+    pass:  { bg: [0.898, 0.906, 0.922], fg: [0.122, 0.161, 0.216] },
+    below: { bg: [0.996, 0.792, 0.792], fg: [0.498, 0.114, 0.114] }
+  };
+
+  function exportPdf() {
+    var dept = curDept();
+    if (!dept) { toast("Choose a department first"); return; }
+    var anyGraded = dept.courses.some(function (c) { return effectiveGrade(c.code); });
+    if (!anyGraded) { toast("Nothing to export yet. Add some grades first."); return; }
+
+    var W = 595.28, H = 841.89, M = 40, FOOT = 50;
+    var GREEN = [0.059, 0.318, 0.196], INK = [0.078, 0.125, 0.098], GREY = [0.31, 0.36, 0.33];
+    var LINE = [0.84, 0.87, 0.85], HEAD = [0.89, 0.94, 0.91], RED = [0.85, 0.18, 0.13], WHITE = [1, 1, 1];
+    var pages = [], cur = null, y = 0;
+    function col(c) { return c[0].toFixed(3) + " " + c[1].toFixed(3) + " " + c[2].toFixed(3); }
+    function newPage() { cur = []; pages.push(cur); y = H - M; }
+    function text(x, yy, s, size, bold, c) {
+      cur.push("BT /" + (bold ? "F2" : "F1") + " " + size + " Tf " + col(c) + " rg " + x.toFixed(2) + " " + yy.toFixed(2) + " Td (" + pdfStr(String(s)) + ") Tj ET");
+    }
+    function rtext(xr, yy, s, size, bold, c) { text(xr - pdfWidth(String(s), bold, size), yy, s, size, bold, c); }
+    function rect(x, yy, w, h, c) { cur.push(col(c) + " rg " + x.toFixed(2) + " " + yy.toFixed(2) + " " + w.toFixed(2) + " " + h.toFixed(2) + " re f"); }
+    function hline(yy, c) { cur.push(col(c) + " RG 0.5 w " + M + " " + yy.toFixed(2) + " m " + (W - M).toFixed(2) + " " + yy.toFixed(2) + " l S"); }
+
+    // ---- cover block + summary ----
+    newPage();
+    rect(0, H - 96, W, 96, GREEN);
+    text(M, H - 46, "TrackGP", 26, true, WHITE);
+    text(M, H - 66, "Results report", 11, false, [0.85, 0.93, 0.88]);
+    text(M, H - 83, "Department of " + dept.name, 11, true, WHITE);
+    var now = new Date();
+    var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    rtext(W - M, H - 46, now.getDate() + " " + MONTHS[now.getMonth()] + " " + now.getFullYear(), 10, false, WHITE);
+    var who = CLOUD && cloud.user ? el("accountName").textContent : "";
+    if (who) rtext(W - M, H - 62, who, 10, true, WHITE);
+
+    var tot = calc(dept.courses);
+    y = H - 96 - 32;
+    text(M, y, "CURRENT CGPA", 8.5, true, GREY);
+    y -= 32;
+    var val = fmt(tot.gpa);
+    text(M, y, val, 30, true, GREEN);
+    var info = degreeInfo(tot.gpa), chip = CLASS_PDF[info.key];
+    var cx = M + pdfWidth(val, true, 30) + 16, cw = pdfWidth(info.name, true, 10) + 22;
+    rect(cx, y - 4, cw, 20, chip.bg);
+    text(cx + 11, y + 2, info.name, 10, true, chip.fg);
+    y -= 24;
+    text(M, y, "Graded courses " + tot.n + "      Units counted " + tot.units + "      Total quality points " + trimNum(tot.qp), 10, false, INK);
+    y -= 14;
+    hline(y, LINE);
+    y -= 12;
+
+    // ---- one table per semester that has grades ----
+    var TX = { code: M + 6, title: M + 76, unitsR: M + 70 + 268 + 64 - 6, gradeC: M + 70 + 268 + 64 + 25, ptsR: W - M - 6 };
+    var TITLE_W = 268 - 12;
+    var anyCarried = false;
+
+    function headerRow() {
+      rect(M, y - 16, W - 2 * M, 16, HEAD);
+      text(TX.code, y - 11.5, "Code", 8.5, true, INK);
+      text(TX.title, y - 11.5, "Course title", 8.5, true, INK);
+      rtext(TX.unitsR, y - 11.5, "Units", 8.5, true, INK);
+      text(TX.gradeC - pdfWidth("Grade", true, 8.5) / 2, y - 11.5, "Grade", 8.5, true, INK);
+      rtext(TX.ptsR, y - 11.5, "Points", 8.5, true, INK);
+      y -= 16;
+    }
+    function sectionHead(title, full, cont) {
+      text(M, y - 12, title + (cont ? " (continued)" : ""), 11.5, true, GREEN);
+      if (!cont) {
+        var g = calc(full);
+        rtext(W - M, y - 12, "GPA " + fmt(g.gpa) + "   |   " + g.units + " units counted", 9, false, GREY);
+      }
+      y -= 20;
+      headerRow();
+    }
+
+    LEVEL_OPTIONS.forEach(function (l) {
+      [1, 2].forEach(function (sem) {
+        var full = dept.courses.filter(function (c) { return c.level === l && c.sem === sem; });
+        var rows = full.filter(function (c) { return effectiveGrade(c.code); });
+        if (!rows.length) return;
+        var title = l + " Level - " + (sem === 1 ? "First" : "Second") + " semester";
+        if (y - 20 - 16 - 30 < FOOT) newPage();
+        else y -= 10;
+        sectionHead(title, full, false);
+        rows.forEach(function (c) {
+          var co = carryOf(c.code), g = effectiveGrade(c.code);
+          var lines = pdfWrap(c.title || "", false, 9, TITLE_W);
+          var h = lines.length * 11 + 9 + (co ? 11 : 0);
+          if (y - h < FOOT) { newPage(); sectionHead(title, full, true); }
+          text(TX.code, y - 13, c.code, 9, true, INK);
+          lines.forEach(function (ln, i) { text(TX.title, y - 13 - i * 11, ln, 9, false, INK); });
+          if (co) {
+            anyCarried = true;
+            text(TX.title, y - 13 - lines.length * 11, "Carried over " + (co.times === 1 ? "1 time" : co.times + " times"), 8, true, RED);
+          }
+          rtext(TX.unitsR, y - 13, co ? (c.units * (co.times + 1)) + " (" + c.units + " x " + (co.times + 1) + ")" : String(c.units), 9, false, INK);
+          text(TX.gradeC - pdfWidth(g, true, 10) / 2, y - 13, g, 10, true, INK);
+          rtext(TX.ptsR, y - 13, trimNum(coursePoints(c)), 9, false, INK);
+          hline(y - h, LINE);
+          y -= h;
+        });
+      });
+    });
+
+    // ---- notes ----
+    var notes = ["CGPA = total quality points \u00f7 total units counted. Quality points for a course = units \u00d7 grade points.",
+                 "Grading scale: A = 5, B = 4, C = 3, D = 2, E = 1, F = 0."];
+    if (anyCarried) notes.push("Carried over courses: each earlier F adds 0 points but its units still count, so failing a 3-unit course twice and then getting a B is (0 + 0 + 12) \u00f7 (3 + 3 + 3).");
+    var noteLines = [];
+    notes.forEach(function (n) { pdfWrap(n, false, 8.5, W - 2 * M).forEach(function (ln) { noteLines.push(ln); }); });
+    if (y - 20 - noteLines.length * 11 < FOOT) newPage();
+    y -= 20;
+    noteLines.forEach(function (ln) { text(M, y, ln, 8.5, false, GREY); y -= 11; });
+
+    // ---- footer on every page ----
+    pages.forEach(function (pg, i) {
+      cur = pg;
+      text(M, 28, "TrackGP  |  Results for " + dept.name, 8, false, GREY);
+      rtext(W - M, 28, "Page " + (i + 1) + " of " + pages.length, 8, false, GREY);
+    });
+
+    var blob = new Blob([pdfBuild(pages)], { type: "application/pdf" });
     var a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = "trackgp-" + d.id + "-results.json";
+    a.download = "trackgp-" + dept.id + "-results.pdf";
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
-    toast("Results exported");
+    toast("PDF saved");
+  }
+
+  el("btnExport").addEventListener("click", function () {
+    try { exportPdf(); } catch (e) { toast("Couldn't create the PDF. Please try again."); }
   });
 
   el("btnReset").addEventListener("click", function () {
@@ -1044,7 +1266,11 @@
     if (code === "invalid_credentials" || /invalid login credentials/i.test(msg)) return "Incorrect email or password.";
     if (code === "email_not_confirmed" || /email not confirmed/i.test(msg)) return "Please confirm your email first (check your inbox), then log in.";
     if (code === "user_already_exists" || /already registered/i.test(msg)) return "That email is already registered. Try logging in instead.";
+    if (code === "same_password" || /different from the old password/i.test(msg)) return "Choose a password you haven't used before.";
     if (code === "weak_password" || /password should be/i.test(msg)) return "That password is too weak. Use at least 6 characters.";
+    if (code === "otp_expired" || /expired or is invalid|token has expired/i.test(msg)) return "That code is wrong or has expired. Check it, or ask for a new one.";
+    if (/only request this after/i.test(msg) || code === "over_request_rate_limit") return "Please wait a minute before asking for another code.";
+    if (/error sending/i.test(msg)) return "We couldn't send the email right now. Please try again later.";
     if (code === "over_email_send_rate_limit" || /rate limit/i.test(msg)) return "Too many attempts right now. Please wait a while and try again.";
     if (code === "email_address_not_authorized") return "Sign-up emails can't be sent to this address yet. The site owner needs to finish email setup.";
     if (code === "email_address_invalid" || /email address.*invalid|invalid.*email/i.test(msg)) return "That email address doesn't look right.";
@@ -1101,6 +1327,7 @@
   }
 
   function onSession(event, session) {
+    if (reset.active && event !== "SIGNED_OUT") return;   // the reset screen finishes the sign-in itself
     if (event === "TOKEN_REFRESHED" || event === "USER_UPDATED" || event === "PASSWORD_RECOVERY") {
       if (session && session.user && cloud.user) cloud.user = session.user;
       return;
@@ -1115,6 +1342,7 @@
     clearTimeout(cloud.timer);
     cloud.user = user; cloud.ready = false; cloud.dirty = false; cloud.saving = null; cloud.failing = false;
     state = sanitize(null);
+    clearPasswords();
     el("accountName").textContent = (user.user_metadata && user.user_metadata.username) || user.email || "Account";
     showScreen("loading");
     loadRemote();
@@ -1159,8 +1387,9 @@
     state = sanitize(null);
     ui.year = 100; ui.sem = 1; ui.query = ""; ui.onlyGraded = false; ui.full = false;
     el("search").value = ""; el("onlyGraded").checked = false; el("fullPrecision").checked = false;
-    el("loginPassword").value = ""; el("signupPassword").value = "";
+    clearPasswords();
     setSync("");
+    showAuthTab("login");
     showScreen("login");
     renderAll();
   }
@@ -1233,15 +1462,132 @@
 
   function busy(id, on) { el(id).disabled = on; }
 
-  el("tabLogin").addEventListener("click", function () {
-    el("authTitle").textContent = "LOGIN";
-    el("tabLogin").setAttribute("aria-selected", "true"); el("tabSignup").setAttribute("aria-selected", "false");
-    el("loginForm").hidden = false; el("signupForm").hidden = true; authMessage("");
+  // Show / Hide on the password boxes
+  var PW_FIELDS = [["togLogin", "loginPassword"], ["togSignup", "signupPassword"], ["togReset", "resetPassword"]];
+  function setPasswordShown(btnId, inputId, show) {
+    el(inputId).type = show ? "text" : "password";
+    el(btnId).textContent = show ? "Hide" : "Show";
+    el(btnId).setAttribute("aria-pressed", show ? "true" : "false");
+    el(btnId).setAttribute("aria-label", show ? "Hide password" : "Show password");
+  }
+  PW_FIELDS.forEach(function (f) {
+    el(f[0]).addEventListener("click", function () { setPasswordShown(f[0], f[1], el(f[1]).type === "password"); });
   });
-  el("tabSignup").addEventListener("click", function () {
-    el("authTitle").textContent = "SIGN UP";
-    el("tabSignup").setAttribute("aria-selected", "true"); el("tabLogin").setAttribute("aria-selected", "false");
-    el("signupForm").hidden = false; el("loginForm").hidden = true; authMessage("");
+  // Never leave a typed password sitting in the page (or visible) once it has been used
+  function clearPasswords() {
+    PW_FIELDS.forEach(function (f) { el(f[1]).value = ""; setPasswordShown(f[0], f[1], false); });
+  }
+
+  // ---- Forgot password: a code is emailed, then the person sets a new password ----
+  var reset = { active: false, email: "", verified: false, session: null, left: 0, timer: null };
+
+  function showAuthTab(which) {   // "login" | "signup" | "reset"
+    el("authTitle").textContent = which === "signup" ? "SIGN UP" : which === "reset" ? "RESET PASSWORD" : "LOGIN";
+    el("tabLogin").setAttribute("aria-selected", which === "login" ? "true" : "false");
+    el("tabSignup").setAttribute("aria-selected", which === "signup" ? "true" : "false");
+    el("loginForm").hidden = which !== "login";
+    el("signupForm").hidden = which !== "signup";
+    el("resetForm").hidden = which !== "reset";
+    authMessage("");
+    if (which !== "reset") stopReset();
+  }
+
+  function stopReset() {
+    clearTimeout(reset.timer);
+    var wasVerified = reset.verified;
+    reset.active = false; reset.verified = false; reset.session = null; reset.email = ""; reset.left = 0;
+    el("resetEmail").value = ""; el("resetCode").value = ""; el("resetPassword").value = "";
+    el("resetStep1").hidden = false; el("resetStep2").hidden = true;
+    el("resetSendBtn").disabled = false; el("resetDoneBtn").disabled = false;
+    el("btnResend").disabled = false; el("btnResend").textContent = "Resend code";
+    setPasswordShown("togReset", "resetPassword", false);
+    if (wasVerified && cloud.client) {   // a code was accepted but no new password was set: don't leave a half-open session
+      var cleanup = function () { forgetSession(); };
+      Promise.resolve(cloud.client.auth.signOut()).then(cleanup, cleanup);
+    }
+  }
+
+  function showReset(step) {
+    reset.active = true;
+    el("resetStep1").hidden = step !== 1;
+    el("resetStep2").hidden = step !== 2;
+    if (step === 2) el("resetNote").textContent = "We sent a code to " + reset.email + ".";
+  }
+
+  function startCooldown(n) {
+    clearTimeout(reset.timer);
+    reset.left = n;
+    (function tick() {
+      var b = el("btnResend");
+      if (reset.left <= 0) { b.disabled = false; b.textContent = "Resend code"; return; }
+      b.disabled = true; b.textContent = "Resend code (" + reset.left + ")";
+      reset.left--;
+      reset.timer = setTimeout(tick, 1000);
+    })();
+  }
+
+  function sendResetCode(email) {
+    var btn = el("resetStep2").hidden ? "resetSendBtn" : "btnResend";
+    busy(btn, true);
+    Promise.resolve(cloud.client.auth.resetPasswordForEmail(email)).then(function (res) {
+      if (res && res.error) { busy(btn, false); authMessage(friendly(res.error)); return; }
+      busy("resetSendBtn", false);
+      reset.email = email; reset.verified = false;
+      showReset(2);
+      authMessage("If that email has an account, a code is on its way. It can take a minute, so check your spam folder too.", true);
+      startCooldown(60);
+    }, function (err) { busy(btn, false); authMessage(friendly(err)); });
+  }
+
+  function finishReset() {
+    var code = el("resetCode").value.replace(/\s+/g, "");
+    var pw = el("resetPassword").value;
+    if (!reset.verified && !/^\d{6,10}$/.test(code)) { authMessage("Enter the code from your email. It is made of digits only."); return; }
+    if (pw.length < 6) { authMessage("Your new password must be at least 6 characters."); return; }
+    busy("resetDoneBtn", true);
+    var checked = reset.verified
+      ? Promise.resolve({ data: { session: reset.session }, error: null })   // code already accepted: only the password needs another try
+      : Promise.resolve(cloud.client.auth.verifyOtp({ email: reset.email, token: code, type: "recovery" }));
+    checked.then(function (res) {
+      if (res.error || !res.data || !res.data.session) {
+        busy("resetDoneBtn", false);
+        authMessage(res.error ? friendly(res.error) : "That code didn't work. Check it and try again.");
+        return;
+      }
+      reset.verified = true; reset.session = res.data.session;
+      return Promise.resolve(cloud.client.auth.updateUser({ password: pw })).then(function (up) {
+        busy("resetDoneBtn", false);
+        if (up && up.error) { authMessage(friendly(up.error)); return; }
+        var session = reset.session;
+        reset.verified = false;
+        stopReset();
+        toast("Password changed. You're logged in.");
+        onSession("SIGNED_IN", session);
+      });
+    }).catch(function (err) { busy("resetDoneBtn", false); authMessage(friendly(err)); });
+  }
+
+  el("tabLogin").addEventListener("click", function () { showAuthTab("login"); });
+  el("tabSignup").addEventListener("click", function () { showAuthTab("signup"); });
+  el("btnForgot").addEventListener("click", function () {
+    var typed = el("loginEmail").value.trim();
+    showAuthTab("reset");
+    el("resetEmail").value = typed;
+    showReset(1);
+  });
+  el("btnResetBack").addEventListener("click", function () { showAuthTab("login"); });
+  el("btnResend").addEventListener("click", function () { if (reset.email) sendResetCode(reset.email); });
+  el("resetForm").addEventListener("submit", function (e) {
+    e.preventDefault();
+    authMessage("");
+    if (!cloud.client) { authMessage("Still loading. Try again in a moment."); return; }
+    if (el("resetStep2").hidden) {
+      var email = el("resetEmail").value.trim();
+      if (!email) { authMessage("Enter the email you signed up with."); return; }
+      sendResetCode(email);
+    } else {
+      finishReset();
+    }
   });
 
   el("loginForm").addEventListener("submit", function (e) {
@@ -1297,6 +1643,7 @@
 
   populateSelectors();
   if (CLOUD) {
+    el("btnForgot").hidden = !RESET_BY_EMAIL;
     renderAll();
     startCloud();
   } else {
